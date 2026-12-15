@@ -3022,6 +3022,73 @@ index 0000000..6d2e998
 +   list_addtail(&device->vk.link, &instance->vk.physical_devices.list);
 +   return VK_SUCCESS;
 +}
+diff --git a/src/freedreno/vulkan/tu_knl.cc b/src/freedreno/vulkan/tu_knl.cc
+--- a/src/freedreno/vulkan/tu_knl.cc
++++ b/src/freedreno/vulkan/tu_knl.cc
+@@ -16,7 +16,9 @@
+ #include <sys/sysmacros.h>
+ #endif
+ 
++#ifndef _WIN32
+ #include <sys/mman.h>
++#endif
+ 
+ #include "util/cache_ops.h"
+ #include "util/libdrm.h"
+@@ -26,6 +28,10 @@
+ #include "tu_knl.h"
+ #include "tu_queue.h"
+ #include "tu_rmv.h"
++
++#ifdef TU_HAS_GSL
++VkResult tu_knl_gsl_load(struct tu_instance *instance);
++#endif
+ 
+ VkResult
+ tu_bo_init_new_explicit_iova(struct tu_device *dev,
+@@ -153,6 +159,7 @@
+ 
+    TU_RMV(bo_unmap, dev, bo);
+ 
++#ifndef _WIN32
+    if (reserve) {
+       void *map = mmap(bo->map, bo->size, PROT_NONE,
+                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+@@ -162,6 +169,7 @@
+    } else {
+       munmap(bo->map, bo->size);
+    }
++#endif
+ 
+    bo->map = NULL;
+ 
+@@ -338,6 +346,11 @@
+ VkResult
+ tu_enumerate_devices(struct vk_instance *vk_instance)
+ {
++#ifdef TU_HAS_GSL
++   struct tu_instance *instance =
++      container_of(vk_instance, struct tu_instance, vk);
++   return tu_knl_gsl_load(instance);
++#endif
+ #ifdef TU_HAS_KGSL
+    struct tu_instance *instance =
+       container_of(vk_instance, struct tu_instance, vk);
+@@ -377,6 +390,9 @@
+                               struct _drmDevice *drm_device,
+                               struct vk_physical_device **out)
+ {
++#ifdef _WIN32
++   return VK_ERROR_INCOMPATIBLE_DRIVER;
++#else
+    struct tu_instance *instance =
+       container_of(vk_instance, struct tu_instance, vk);
+ 
+@@ -493,3 +509,4 @@
+ 
+    return result;
+ }
++#endif /* !_WIN32 */
 diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
 index 1ae27c2..30e54e9 100644
 --- a/src/freedreno/vulkan/tu_lrz.cc
