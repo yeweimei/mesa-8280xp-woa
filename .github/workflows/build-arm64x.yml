@@ -40,9 +40,11 @@ jobs:
           if (-not (Test-Path $dxSrc)) {
             git clone --depth 1 --branch v1.621.0 https://github.com/microsoft/DirectX-Headers.git $dxSrc
           }
-          cmake -S $dxSrc -B (Join-Path $dxSrc 'build') -DCMAKE_INSTALL_PREFIX (Join-Path $deps 'dxheaders') -DCMAKE_BUILD_TYPE=Release
+          $dxBuild = Join-Path $dxSrc 'build'
+          $dxOut = Join-Path $deps 'dxheaders'
+          cmake -S $dxSrc -B $dxBuild "-DCMAKE_INSTALL_PREFIX=$dxOut" -DCMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers configure failed" }
-          cmake --install (Join-Path $dxSrc 'build')
+          cmake --install $dxBuild
           if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers install failed" }
 
           # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x)
