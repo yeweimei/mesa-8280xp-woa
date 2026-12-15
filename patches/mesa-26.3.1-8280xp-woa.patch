@@ -3096,11 +3096,13 @@ diff --git a/src/freedreno/vulkan/tu_knl.cc b/src/freedreno/vulkan/tu_knl.cc
     struct tu_instance *instance =
        container_of(vk_instance, struct tu_instance, vk);
  
-@@ -493,3 +509,4 @@
+@@ -492,4 +508,5 @@
+    drmFreeVersion(version);
  
     return result;
- }
+-}
 +#endif /* !_WIN32 */
++}
 diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
 index 1ae27c2..30e54e9 100644
 --- a/src/freedreno/vulkan/tu_lrz.cc

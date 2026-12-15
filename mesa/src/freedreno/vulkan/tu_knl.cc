@@ -508,5 +508,5 @@ out:
    drmFreeVersion(version);
 
    return result;
-}
 #endif /* !_WIN32 */
+}
