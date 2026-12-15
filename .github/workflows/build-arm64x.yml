@@ -24,7 +24,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           python -m pip install --upgrade pip
-          python -m pip install meson ninja
+          python -m pip install meson ninja mako packaging pyyaml
 
           choco install winflexbison3 -y --no-progress
 
