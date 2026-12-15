@@ -6,7 +6,8 @@ param(
     [string]$PythonExe = "D:\Antigravity\turnip-8cx\venv\Scripts\python.exe",
     [string]$ToolsPath = "D:\Antigravity\turnip-8cx\tools\glslang\bin;D:\Antigravity\turnip-8cx\tools\winflexbison;D:\Antigravity\turnip-8cx\venv\Scripts",
     [int]$Jobs         = 6,
-    [switch]$Cross
+    [switch]$Cross,
+    [string]$ExtraMesonOpts = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +25,7 @@ $Arm64Dir   = Join-Path $BuildRoot "turnip-msvc-arm64"
 $Arm64EcDir = Join-Path $BuildRoot "turnip-msvc-arm64ec"
 $OutDir     = Join-Path $BuildRoot "turnip-arm64x"
 
-$MesonOpts = "-Dbuildtype=release -Dwrap_mode=nodownload -Dplatforms=windows -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-kmds=gsl -Dglx=disabled -Degl=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dzstd=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dzlib=enabled -Dshader-cache=enabled -Dbuild-tests=false"
+$MesonOpts = "-Dbuildtype=release -Dwrap_mode=nodownload -Dplatforms=windows -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-kmds=gsl -Dglx=disabled -Degl=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dzstd=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dzlib=enabled -Dshader-cache=enabled -Dbuild-tests=false $ExtraMesonOpts"
 
 function Run-VsCmd([string]$inner) {
     $full = "call `"$VsDevCmd`" arm64 && set `"PATH=$LlvmBin;$ToolsPath;%PATH%`" && $inner"
