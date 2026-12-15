@@ -10,7 +10,7 @@
 #define H 64
 
 #define VK_FUNCS(X) \
-   X(vkCreateInstance) X(vkDestroyInstance) \
+   X(vkDestroyInstance) \
    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) \
    X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) \
    X(vkEnumerateDeviceExtensionProperties) X(vkGetPhysicalDeviceMemoryProperties) \
