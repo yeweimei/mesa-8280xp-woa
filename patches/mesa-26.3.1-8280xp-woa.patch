@@ -1,4 +1,16 @@
-﻿diff --git a/src/compiler/isaspec/isaspec_decode_impl.c b/src/compiler/isaspec/isaspec_decode_impl.c
+﻿diff --git a/include/drm-uapi/drm.h b/include/drm-uapi/drm.h
+--- a/include/drm-uapi/drm.h
++++ b/include/drm-uapi/drm.h
+@@ -47,7 +47,7 @@
+ #include <sys/types.h>
+ #if defined(__GNU__)
+ #include <sys/ioctl.h>
+-#else
++#elif !defined(_WIN32)
+ #include <sys/ioccom.h>
+ #endif
+ typedef int8_t   __s8;
+diff --git a/src/compiler/isaspec/isaspec_decode_impl.c b/src/compiler/isaspec/isaspec_decode_impl.c
 index 77baf02..8125770 100644
 --- a/src/compiler/isaspec/isaspec_decode_impl.c
 +++ b/src/compiler/isaspec/isaspec_decode_impl.c
