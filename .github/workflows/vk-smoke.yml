@@ -1,0 +1,90 @@
+name: vk-smoke
+
+on:
+  push:
+    branches: [ main, 'fix/**' ]
+    paths:
+      - 'tests/vk_smoke/**'
+      - '.github/workflows/vk-smoke.yml'
+  workflow_dispatch:
+
+jobs:
+  build-vk-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Get Vulkan-Headers and glslang
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $deps = 'C:\deps'
+          New-Item -ItemType Directory -Force -Path $deps | Out-Null
+          git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git (Join-Path $deps 'Vulkan-Headers')
+          $zip = Join-Path $env:RUNNER_TEMP 'glslang.zip'
+          curl.exe -fsSL -o $zip 'https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-windows-x86_64-release.zip'
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $deps 'glslang') -Force
+          $g = Get-ChildItem (Join-Path $deps 'glslang') -Recurse -Filter 'glslang.exe' | Select-Object -First 1
+          $gv = Join-Path $g.DirectoryName 'glslangValidator.exe'
+          Copy-Item $g.FullName $gv -Force
+          New-Item -ItemType Directory -Force -Path build\vk_smoke | Out-Null
+          & $gv -V tests\vk_smoke\tri.vert -o build\vk_smoke\tri.vert.spv
+          if ($LASTEXITCODE -ne 0) { throw 'vert compile failed' }
+          & $gv -V tests\vk_smoke\tri.frag -o build\vk_smoke\tri.frag.spv
+          if ($LASTEXITCODE -ne 0) { throw 'frag compile failed' }
+          & $gv -V tests\vk_smoke\comp.comp -o build\vk_smoke\comp.comp.spv
+          if ($LASTEXITCODE -ne 0) { throw 'compute compile failed' }
+          python tests\vk_smoke\gen_spv_header.py build\vk_smoke\shaders_spv.h build\vk_smoke\tri.vert.spv build\vk_smoke\tri.frag.spv build\vk_smoke\comp.comp.spv
+          'GLSLANG_DIR=' + $g.DirectoryName | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Ensure VS ARM64 components
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $hasArm64 = $false
+          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if (Test-Path "$($_.FullName)\lib\arm64") { $hasArm64 = $true }
+          }
+          if (-not $hasArm64) {
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            & $installer modify --installPath "$vsPath" `
+              --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+              --add Microsoft.VisualStudio.Component.VC.Tools.ARM64EC `
+              --quiet --norestart
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { throw "VS component install failed ($LASTEXITCODE)" }
+          }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          "VS_DEV_X64=$(Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $clang = "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
+          if (-not (Test-Path $clang)) { choco install llvm -y --no-progress }
+          "LLVM_BIN=$env:ProgramFiles\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile vk_smoke x64 and arm64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inc = 'C:\deps\Vulkan-Headers\include'
+          $src = 'tests\vk_smoke\vk_smoke.c'
+          $clang = Join-Path $env:LLVM_BIN 'clang-cl.exe'
+          cmd /c "call `"$env:VS_DEV_X64`" x64 >nul && `"$clang`" /nologo /O2 /MT /clang:--target=x86_64-pc-windows-msvc /I`"$inc`" /I`"build\vk_smoke`" `"$src`" /Fe:`"build\vk_smoke\vk_smoke_x64.exe`" /link /subsystem:console"
+          if ($LASTEXITCODE -ne 0) { throw 'x64 compile failed' }
+          cmd /c "call `"$env:VS_DEV_X64`" arm64 >nul && `"$clang`" /nologo /O2 /MT /clang:--target=aarch64-pc-windows-msvc /I`"$inc`" /I`"build\vk_smoke`" `"$src`" /Fe:`"build\vk_smoke\vk_smoke_arm64.exe`" /link /subsystem:console"
+          if ($LASTEXITCODE -ne 0) { throw 'arm64 compile failed' }
+          Get-ChildItem build\vk_smoke\*.exe | Select-Object Name,Length
+
+      - name: Upload smoke test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: vk-smoke
+          path: |
+            build/vk_smoke/vk_smoke_x64.exe
+            build/vk_smoke/vk_smoke_arm64.exe
+          if-no-files-found: error
