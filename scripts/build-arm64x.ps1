@@ -27,7 +27,7 @@ $Arm64Dir   = Join-Path $BuildRoot "turnip-msvc-arm64"
 $Arm64EcDir = Join-Path $BuildRoot "turnip-msvc-arm64ec"
 $OutDir     = Join-Path $BuildRoot "turnip-arm64x"
 
-$MesonOpts = "-Dbuildtype=release -Dwrap_mode=$WrapMode -Dplatforms=windows -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-kmds=gsl -Dglx=disabled -Degl=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dzstd=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dzlib=enabled -Dshader-cache=$ShaderCache -Dbuild-tests=false $ExtraMesonOpts"
+$MesonOpts = "-Dbuildtype=release -Ddefault_library=static -Dwrap_mode=$WrapMode -Dplatforms=windows -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-kmds=gsl -Dglx=disabled -Degl=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dzstd=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dzlib=enabled -Dshader-cache=$ShaderCache -Dbuild-tests=false $ExtraMesonOpts"
 
 function Run-VsCmd([string]$inner) {
     $full = "call `"$VsDevCmd`" arm64 && set `"PATH=$LlvmBin;$ToolsPath;%PATH%`" && $inner"

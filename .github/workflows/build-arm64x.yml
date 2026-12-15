@@ -130,8 +130,8 @@ jobs:
             -PythonExe $python `
             -ToolsPath $tools `
             -Cross `
+            -WrapMode default `
             -ShaderCache disabled `
-            -ExtraMesonOpts '-Dzlib=disabled' `
             -Jobs 4
 
       - name: Package ICD manifest
