@@ -12,7 +12,10 @@ $backup = Join-Path $InstallDir 'vulkan_freedreno.dll.bak'
 function Test-Turnip {
     $env:VK_DRIVER_FILES = Join-Path $InstallDir 'turnip_icd.json'
     $env:VK_ICD_FILENAMES = $env:VK_DRIVER_FILES
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $out = & 'C:\Windows\system32\vulkaninfo.exe' --summary 2>$null | Out-String
+    $ErrorActionPreference = $oldEap
     $hits = ($out -split "`r?`n") | Where-Object { $_ -match 'deviceName|apiVersion|driverVersion|driverInfo' }
     $hits | ForEach-Object { $_.Trim() }
     if ($out -match 'Turnip Adreno') { Write-Host "[OK] Turnip enumerated" -ForegroundColor Green; return $true }
