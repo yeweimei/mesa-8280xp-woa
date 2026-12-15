@@ -1,4 +1,16 @@
-﻿diff --git a/src/util/detect_arch.h b/src/util/detect_arch.h
+﻿diff --git a/src/util/meson.build b/src/util/meson.build
+--- a/src/util/meson.build
++++ b/src/util/meson.build
+@@ -186,7 +186,7 @@
+ 
+ libmesa_util_links = []
+ 
+-if host_machine.cpu_family() == 'aarch64' and cc.get_id() != 'msvc'
++if host_machine.cpu_family() == 'aarch64' and cc.get_id() != 'msvc' and host_machine.system() != 'windows'
+   files_mesa_util += files('cache_ops_aarch64.c')
+ elif host_machine.cpu_family() in ['x86', 'x86_64'] and cc.get_id() != 'msvc'
+   libmesa_util_clflush = static_library(
+diff --git a/src/util/detect_arch.h b/src/util/detect_arch.h
 --- a/src/util/detect_arch.h
 +++ b/src/util/detect_arch.h
 @@ -58,10 +58,12 @@
