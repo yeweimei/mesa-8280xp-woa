@@ -25,6 +25,20 @@ index 77baf02..8125770 100644
  
  #include "isa.h"
  
+diff --git a/src/freedreno/tests/check_xml_includes.py b/src/freedreno/tests/check_xml_includes.py
+--- a/src/freedreno/tests/check_xml_includes.py
++++ b/src/freedreno/tests/check_xml_includes.py
+@@ -22,6 +22,10 @@
+     + glob.glob("src/gallium/drivers/freedreno/**/*.cc", recursive=True)
+ )
+ 
++# The awk check matches against an allowlist of forward-slash paths, while
++# glob returns backslash-separated paths on Windows.
++files = [f.replace(os.sep, '/') for f in files]
++
+ result = subprocess.run(
+     ["awk", "-f", "src/freedreno/tests/check_xml_includes.awk"] + sorted(files)
+ )
 diff --git a/src/freedreno/common/freedreno_dev_info.c b/src/freedreno/common/freedreno_dev_info.c
 index 271eebc..03e30eb 100644
 --- a/src/freedreno/common/freedreno_dev_info.c
