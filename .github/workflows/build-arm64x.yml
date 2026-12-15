@@ -1,0 +1,120 @@
+name: build-arm64x
+
+on:
+  push:
+    branches: [ main, 'fix/**' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-arm64x:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --upgrade pip
+          python -m pip install meson ninja
+
+          choco install winflexbison3 -y --no-progress
+
+          # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x)
+          $clang = "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
+          $needLlvm = $true
+          if (Test-Path $clang) {
+            $ver = (& $clang --version | Select-Object -First 1)
+            if ($ver -match 'clang version (\d+)' -and [int]$Matches[1] -ge 21) { $needLlvm = $false }
+            Write-Host "Existing LLVM: $ver"
+          }
+          if ($needLlvm) {
+            Write-Host "Installing/upgrading LLVM via choco..."
+            choco install llvm -y --no-progress
+          }
+          & "$env:ProgramFiles\LLVM\bin\clang-cl.exe" --version | Select-Object -First 2
+          & "$env:ProgramFiles\LLVM\bin\lld-link.exe" --version
+
+          # Ensure VS ARM64 / ARM64EC MSVC libraries are present
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Write-Host "VS install: $vsPath"
+          $hasArm64 = $false
+          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if (Test-Path "$($_.FullName)\lib\arm64") { $hasArm64 = $true }
+          }
+          if (-not $hasArm64) {
+            Write-Host "Adding VS ARM64/ARM64EC components..."
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            & $installer modify --installPath "$vsPath" `
+              --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+              --add Microsoft.VisualStudio.Component.VC.Tools.ARM64EC `
+              --quiet --norestart
+            $code = $LASTEXITCODE
+            Write-Host "vs_installer exit code: $code"
+            if ($code -ne 0 -and $code -ne 3010) { throw "VS component install failed ($code)" }
+          }
+
+      - name: Fetch Mesa 26.3.1 and overlay patched sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tar = Join-Path $env:RUNNER_TEMP 'mesa-26.3.1.tar.xz'
+          curl.exe -fsSL -o $tar 'https://archive.mesa3d.org/mesa-26.3.1.tar.xz'
+          tar.exe -xf $tar -C $env:GITHUB_WORKSPACE
+          $src = Join-Path $env:GITHUB_WORKSPACE 'mesa-26.3.1'
+          if (-not (Test-Path $src)) { throw "Mesa source not extracted to $src" }
+          Copy-Item -Path (Join-Path $env:GITHUB_WORKSPACE 'mesa\*') -Destination $src -Recurse -Force
+          Write-Host "Mesa source ready at $src"
+
+      - name: Build ARM64X DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vsDevCmd = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $python = (Get-Command python).Source
+          $tools = 'C:\ProgramData\chocolatey\bin'
+          & .\scripts\build-arm64x.ps1 `
+            -MesaSrc (Join-Path $env:GITHUB_WORKSPACE 'mesa-26.3.1') `
+            -BuildRoot (Join-Path $env:GITHUB_WORKSPACE 'build') `
+            -VsDevCmd $vsDevCmd `
+            -LlvmBin "$env:ProgramFiles\LLVM\bin" `
+            -PythonExe $python `
+            -ToolsPath $tools `
+            -Jobs 4
+
+      - name: Package ICD manifest
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE 'build\turnip-arm64x'
+          @'
+          {
+              "file_format_version": "1.0.1",
+              "ICD": {
+                  "library_path": ".\\vulkan_freedreno.dll",
+                  "api_version": "1.4.363",
+                  "library_arch": "64"
+              }
+          }
+          '@ | Set-Content -Path (Join-Path $out 'turnip_icd.json') -Encoding ASCII
+          Get-ChildItem $out | Select-Object Name,Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnip-arm64x-${{ github.sha }}
+          path: |
+            build/turnip-arm64x/vulkan_freedreno.dll
+            build/turnip-arm64x/vulkan_freedreno.lib
+            build/turnip-arm64x/turnip_icd.json
+          if-no-files-found: error

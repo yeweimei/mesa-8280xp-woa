@@ -43,7 +43,7 @@ Run-VsCmd "ninja -C `"$Arm64EcDir`" -j $Jobs src/freedreno/vulkan/vulkan_freedre
 
 # 3. Generate full link response files & link single ARM64X hybrid DLL
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-Run-VsCmd "`"$PythonExe`" `"$PSScriptRoot\gen_arm64x.py`""
+Run-VsCmd "`"$PythonExe`" `"$PSScriptRoot\gen_arm64x.py`" `"$BuildRoot`""
 Run-VsCmd "lld-link /nologo /machine:arm64x /dll /incremental:no /dynamicbase /nxcompat /subsystem:console /out:`"$OutDir\vulkan_freedreno.dll`" /implib:`"$OutDir\vulkan_freedreno.lib`" /def:`"$Arm64EcDir\src\vulkan\vulkan_api.def`" /defArm64Native:`"$Arm64Dir\src\vulkan\vulkan_api.def`" `@`"$BuildRoot\arm64ec-full.rsp`" `@`"$BuildRoot\arm64-full.rsp`""
 
 Write-Host "`n[OK] Built ARM64X hybrid DLL: $OutDir\vulkan_freedreno.dll" -ForegroundColor Green

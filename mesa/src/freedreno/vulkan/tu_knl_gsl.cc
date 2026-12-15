@@ -9,6 +9,7 @@
 #endif
 #include <windows.h>
 #include <dxgi.h>
+#include <winver.h>
 #endif
 
 #include <errno.h>
@@ -488,7 +489,9 @@ load_libgsluser_dll(void)
          return m;
    }
 
-   HMODULE m = LoadLibraryA("libgsluser.dll");
+   /* Never do a bare name-only LoadLibrary: the default search order would
+    * pick up an attacker-controlled libgsluser.dll next to the application. */
+   HMODULE m = LoadLibraryExA("libgsluser.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
    if (m)
       return m;
 
@@ -505,7 +508,9 @@ load_libgsluser_dll(void)
             char dll_path[MAX_PATH];
             snprintf(dll_path, sizeof(dll_path), "%s\\%s\\libgsluser.dll",
                      repo, fd.cFileName);
-            m = LoadLibraryA(dll_path);
+            m = LoadLibraryExA(dll_path, NULL,
+                               LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                               LOAD_LIBRARY_SEARCH_SYSTEM32);
             if (m) {
                FindClose(hFind);
                return m;
@@ -516,6 +521,66 @@ load_libgsluser_dll(void)
    }
 
    return NULL;
+}
+
+static bool
+gsl_get_dll_file_version(HMODULE mod, DWORD *out_major, DWORD *out_minor,
+                         DWORD *out_build, DWORD *out_revision)
+{
+   wchar_t path[MAX_PATH];
+   DWORD n = GetModuleFileNameW(mod, path, MAX_PATH);
+   if (n == 0 || n >= MAX_PATH)
+      return false;
+
+   HMODULE ver = LoadLibraryW(L"version.dll");
+   if (!ver)
+      return false;
+
+   typedef DWORD (WINAPI *pfnGetFileVersionInfoSizeW)(LPCWSTR, LPDWORD);
+   typedef BOOL (WINAPI *pfnGetFileVersionInfoW)(LPCWSTR, DWORD, DWORD, LPVOID);
+   typedef BOOL (WINAPI *pfnVerQueryValueW)(LPCVOID, LPCWSTR, LPVOID *, PUINT);
+
+   pfnGetFileVersionInfoSizeW pSize =
+      (pfnGetFileVersionInfoSizeW)GetProcAddress(ver, "GetFileVersionInfoSizeW");
+   pfnGetFileVersionInfoW pInfo =
+      (pfnGetFileVersionInfoW)GetProcAddress(ver, "GetFileVersionInfoW");
+   pfnVerQueryValueW pQuery =
+      (pfnVerQueryValueW)GetProcAddress(ver, "VerQueryValueW");
+   if (!pSize || !pInfo || !pQuery) {
+      FreeLibrary(ver);
+      return false;
+   }
+
+   DWORD handle = 0;
+   DWORD size = pSize(path, &handle);
+   if (size == 0) {
+      FreeLibrary(ver);
+      return false;
+   }
+
+   void *buf = malloc(size);
+   if (!buf) {
+      FreeLibrary(ver);
+      return false;
+   }
+
+   bool ok = false;
+   if (pInfo(path, 0, size, buf)) {
+      VS_FIXEDFILEINFO *fi = NULL;
+      UINT len = 0;
+      if (pQuery(buf, L"\\", (LPVOID *)&fi, &len) && fi &&
+          len >= sizeof(*fi) && fi->dwSignature == 0xFEEF04BD) {
+         *out_major = HIWORD(fi->dwFileVersionMS);
+         *out_minor = LOWORD(fi->dwFileVersionMS);
+         *out_build = HIWORD(fi->dwFileVersionLS);
+         *out_revision = LOWORD(fi->dwFileVersionLS);
+         ok = true;
+      }
+   }
+
+   free(buf);
+   FreeLibrary(ver);
+   return ok;
 }
 
 static bool
@@ -537,6 +602,30 @@ gsl_ensure_loaded(void)
       mesa_loge("turnip-gsl: failed to load libgsluser.dll");
       mtx_unlock(&g_gsl_init_mtx);
       return false;
+   }
+
+   /* The hand-rolled gsl_memdesc_t / PrivateDriverData layouts target the
+    * 31.0.14.x ABI (SC8280XP). Refuse unknown versions instead of silently
+    * misreading the structure layout; TU_GSL_ALLOW_OTHER_VERSION overrides. */
+   {
+      DWORD vmaj = 0, vmin = 0, vbuild = 0, vrev = 0;
+      if (!gsl_get_dll_file_version(mod, &vmaj, &vmin, &vbuild, &vrev)) {
+         mesa_loge("turnip-gsl: cannot read libgsluser.dll file version; "
+                   "set TU_GSL_ALLOW_OTHER_VERSION=1 to load it anyway");
+         FreeLibrary(mod);
+         mtx_unlock(&g_gsl_init_mtx);
+         return false;
+      }
+      if (!((vmaj == 31 && vmin == 0 && vbuild == 14) ||
+            debug_get_bool_option("TU_GSL_ALLOW_OTHER_VERSION", false))) {
+         mesa_loge("turnip-gsl: unsupported libgsluser.dll version %lu.%lu.%lu.%lu "
+                   "(requires 31.0.14.x; set TU_GSL_ALLOW_OTHER_VERSION=1 to override)",
+                   (unsigned long)vmaj, (unsigned long)vmin,
+                   (unsigned long)vbuild, (unsigned long)vrev);
+         FreeLibrary(mod);
+         mtx_unlock(&g_gsl_init_mtx);
+         return false;
+      }
    }
 
 #define LOAD_SYM(field, name)                                              \
@@ -639,7 +728,6 @@ struct gsl_ib_ring {
    uint64_t gpuaddr;
    uint64_t size;
    uint64_t offset;
-   uint32_t wrap_ts;
    uint32_t last_ts;
    mtx_t wait_mtx;
    bool wait_mtx_inited;
@@ -685,7 +773,6 @@ gsl_get_ring(uint32_t ctx_id)
       empty->gpuaddr = 0;
       empty->size = 0;
       empty->offset = 0;
-      empty->wrap_ts = 0;
       empty->last_ts = 0;
       empty->syncobj_ready = false;
       __atomic_store_n(&empty->has_submitted, false, __ATOMIC_RELEASE);
@@ -1021,7 +1108,6 @@ gsl_ring_ensure(struct gsl_ib_ring *ring, uint64_t min_size)
       ring->gpuaddr = 0;
       ring->size = 0;
       ring->offset = 0;
-      ring->wrap_ts = 0;
       ring->last_ts = 0;
    }
 
@@ -1078,7 +1164,6 @@ gsl_ring_ensure(struct gsl_ib_ring *ring, uint64_t min_size)
    ring->gpuaddr = gpuaddr;
    ring->size = want;
    ring->offset = 0;
-   ring->wrap_ts = 0;
    ring->last_ts = 0;
    return true;
 }
@@ -1103,7 +1188,6 @@ gsl_free_ring_and_destroy_ctx(uint32_t ctx_id)
          ring->gpuaddr = 0;
          ring->size = 0;
          ring->offset = 0;
-         ring->wrap_ts = 0;
          ring->last_ts = 0;
       }
       ring->syncobj_ready = false;
@@ -1530,9 +1614,10 @@ gsl_queue_submit(struct tu_queue *queue, void *_submit,
       }
 
       if (ring->offset + total_size > ring->size) {
-         if (ring->wrap_ts)
-            gsl_wait_ts_ctx(ring, queue->msm_queue_id, ring->wrap_ts, UINT64_MAX);
-         ring->wrap_ts = ring->last_ts;
+         /* In-order context: waiting for the most recent submission also
+          * retires every older submission that wrote into the ring. */
+         if (ring->last_ts)
+            gsl_wait_ts_ctx(ring, queue->msm_queue_id, ring->last_ts, UINT64_MAX);
          ring->offset = 0;
       }
 
@@ -1584,13 +1669,13 @@ gsl_queue_submit(struct tu_queue *queue, void *_submit,
 
       ring->offset = align64(dst_off + total_size, 64);
       ring->last_ts = timestamp;
-      if (ring->wrap_ts == 0)
-         ring->wrap_ts = timestamp;
    }
 
    struct gsl_ib_ring *sub_ring = gsl_get_ring(queue->msm_queue_id);
-   if (sub_ring)
+   if (sub_ring) {
       __atomic_store_n(&sub_ring->has_submitted, true, __ATOMIC_RELEASE);
+      sub_ring->last_ts = timestamp;
+   }
 
    p_atomic_set(&queue->fence, (int)timestamp);
 
