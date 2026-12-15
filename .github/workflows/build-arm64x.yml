@@ -44,7 +44,9 @@ jobs:
           $dxOut = Join-Path $deps 'dxheaders'
           cmake -S $dxSrc -B $dxBuild "-DCMAKE_INSTALL_PREFIX=$dxOut" -DCMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers configure failed" }
-          cmake --install $dxBuild
+          cmake --build $dxBuild --config Release
+          if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers build failed" }
+          cmake --install $dxBuild --config Release
           if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers install failed" }
 
           # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x)
