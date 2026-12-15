@@ -25,6 +25,126 @@ diff --git a/src/freedreno/tests/check_xml_includes.py b/src/freedreno/tests/che
  result = subprocess.run(
      ["awk", "-f", "src/freedreno/tests/check_xml_includes.awk"] + sorted(files)
  )
+diff --git a/src/freedreno/perfcntrs/freedreno_dt.c b/src/freedreno/perfcntrs/freedreno_dt.c
+--- a/src/freedreno/perfcntrs/freedreno_dt.c
++++ b/src/freedreno/perfcntrs/freedreno_dt.c
+@@ -3,6 +3,24 @@
+  * All Rights Reserved.
+  * SPDX-License-Identifier: MIT
+  */
++
++#include "util/detect_os.h"
++
++#if DETECT_OS_WINDOWS
++
++#include "freedreno_dt.h"
++
++bool fd_dt_find_freqs(uint32_t *min_freq, uint32_t *max_freq)
++{
++   return false;
++}
++
++void *fd_dt_find_io(void)
++{
++   return NULL;
++}
++
++#else
+ 
+ #include <fcntl.h>
+ #include <ftw.h>
+@@ -237,3 +255,5 @@
+ 
+    return io;
+ }
++
++#endif /* !DETECT_OS_WINDOWS */
+diff --git a/src/freedreno/perfcntrs/freedreno_perfcntr.c b/src/freedreno/perfcntrs/freedreno_perfcntr.c
+--- a/src/freedreno/perfcntrs/freedreno_perfcntr.c
++++ b/src/freedreno/perfcntrs/freedreno_perfcntr.c
+@@ -8,11 +8,13 @@
+ 
+ #include <stddef.h>
+ 
++#include "util/detect_os.h"
+ #include "util/hash_table.h"
++#if !DETECT_OS_WINDOWS
+ #include "util/libdrm.h"
++#include "drm-uapi/msm_drm.h"
++#endif
+ #include "util/ralloc.h"
+-
+-#include "drm-uapi/msm_drm.h"
+ #include "util/bitset.h"
+ #include "util/simple_mtx.h"
+ #include "freedreno_common.h"
+@@ -59,6 +61,60 @@
+    }
+ }
+ 
++#if DETECT_OS_WINDOWS
++
++struct fd_perfcntr_state *
++fd_perfcntr_state_alloc(const struct fd_dev_id *id, int fd)
++{
++   return NULL;
++}
++
++void
++fd_perfcntr_state_free(struct fd_perfcntr_state *perfcntrs)
++{
++}
++
++bool
++fd_perfcntr_has_reservation(struct fd_perfcntr_state *perfcntrs)
++{
++   return false;
++}
++
++const struct fd_perfcntr_counter *
++fd_perfcntr_reserve(struct fd_perfcntr_state *perfcntrs,
++                    const struct fd_perfcntr_group *group,
++                    const struct fd_perfcntr_countable *countable)
++{
++   return NULL;
++}
++
++void
++fd_perfcntr_release(struct fd_perfcntr_state *perfcntrs,
++                    const struct fd_perfcntr_counter *counter)
++{
++}
++
++const struct fd_derived_counter **
++fd_derived_counters(const struct fd_dev_id *id, unsigned *count)
++{
++   *count = 0;
++   return NULL;
++}
++
++void
++fd_reserve_derived_counter_collection(struct fd_perfcntr_state *perfcntrs,
++                                      struct fd_derived_counter_collection *collection)
++{
++}
++
++void
++fd_release_derived_counter_collection(struct fd_perfcntr_state *perfcntrs,
++                                      struct fd_derived_counter_collection *collection)
++{
++}
++
++#else
++
+ struct fd_perfcntr_counter_state {
+    int group;
+    int counter;
+@@ -415,3 +471,5 @@
+    for (unsigned i = 0; i < collection->num_enabled_perfcntrs; i++)
+       fd_perfcntr_release(perfcntrs, collection->enabled_perfcntrs[i].counter);
+ }
++
++#endif /* !DETECT_OS_WINDOWS */
 diff --git a/src/freedreno/common/freedreno_dev_info.c b/src/freedreno/common/freedreno_dev_info.c
 index 271eebc..03e30eb 100644
 --- a/src/freedreno/common/freedreno_dev_info.c
@@ -3327,6 +3447,19 @@ index 9dbe00e..629f1c8 100644
      .${e.name} = (PFN_vkVoidFunction)vk_entrypoint_stub,
  #endif // ${e.guard}
      % endif
+diff --git a/src/vulkan/wsi/wsi_common_private.h b/src/vulkan/wsi/wsi_common_private.h
+--- a/src/vulkan/wsi/wsi_common_private.h
++++ b/src/vulkan/wsi/wsi_common_private.h
+@@ -238,6 +238,9 @@
+     */
+    VkSemaphore present_id_timeline;
+    bool present_wait_enabled;
++
++   /* Driver presents asynchronously from a worker thread (Windows software WSI) */
++   bool async_present;
+ 
+    int signal_dma_buf_from_semaphore;
+    /**
 diff --git a/src/vulkan/wsi/wsi_common.c b/src/vulkan/wsi/wsi_common.c
 index f40f078..15c6db7 100644
 --- a/src/vulkan/wsi/wsi_common.c
