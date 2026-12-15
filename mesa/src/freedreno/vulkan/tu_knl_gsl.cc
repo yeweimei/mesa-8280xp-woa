@@ -464,6 +464,18 @@ gsl_trace(const char *fmt, ...)
    va_end(ap);
 }
 
+static void
+gsl_verbose(const char *fmt, ...)
+{
+   if (!getenv("TU_GSL_VERBOSE"))
+      return;
+   va_list ap;
+   va_start(ap, fmt);
+   vfprintf(stderr, fmt, ap);
+   va_end(ap);
+   fflush(stderr);
+}
+
 /* Matches libgsluser.dll WDDM gsl_command_buffer_object_t (0x20 bytes) */
 struct gsl_cmd_buf_obj {
    void *memdesc;
@@ -597,6 +609,7 @@ gsl_ensure_loaded(void)
       return true;
    }
 
+   gsl_verbose("[turnip-gsl] loading libgsluser.dll\n");
    HMODULE mod = load_libgsluser_dll();
    if (!mod) {
       mesa_loge("turnip-gsl: failed to load libgsluser.dll");
@@ -607,6 +620,7 @@ gsl_ensure_loaded(void)
    /* The hand-rolled gsl_memdesc_t / PrivateDriverData layouts target the
     * 31.0.14.x ABI (SC8280XP). Refuse unknown versions instead of silently
     * misreading the structure layout; TU_GSL_ALLOW_OTHER_VERSION overrides. */
+   gsl_verbose("[turnip-gsl] dll loaded %p\n", (void *)mod);
    {
       DWORD vmaj = 0, vmin = 0, vbuild = 0, vrev = 0;
       if (!gsl_get_dll_file_version(mod, &vmaj, &vmin, &vbuild, &vrev)) {
@@ -657,6 +671,7 @@ gsl_ensure_loaded(void)
    g_gsl.device_get_gpu_clock =
       (pfn_gsl_device_get_gpu_clock)GetProcAddress(mod, "gsl_device_get_gpu_clock");
 
+   gsl_verbose("[turnip-gsl] version ok, calling library_open\n");
    if (g_gsl.library_open(0) != 0) {
       mesa_loge("turnip-gsl: gsl_library_open(0) failed");
       FreeLibrary(mod);
@@ -664,6 +679,7 @@ gsl_ensure_loaded(void)
       return false;
    }
 
+   gsl_verbose("[turnip-gsl] calling device_open\n");
    uint32_t dev = g_gsl.device_open(1 /* GSL_DEVICE_3D */, 0);
    if (dev == 0) {
       mesa_loge("turnip-gsl: gsl_device_open(1, 0) failed");
@@ -673,6 +689,7 @@ gsl_ensure_loaded(void)
       return false;
    }
 
+   gsl_verbose("[turnip-gsl] device_open ok dev=%u\n", dev);
    g_gsl.mod = mod;
    g_gsl.devhandle = dev;
    g_gsl.initialized = true;
@@ -1742,10 +1759,13 @@ static const struct tu_knl gsl_knl_funcs = {
 VkResult
 tu_knl_gsl_load(struct tu_instance *instance)
 {
+   gsl_verbose("[turnip-gsl] tu_knl_gsl_load enter\n");
    if (!gsl_ensure_loaded())
       return VK_ERROR_INCOMPATIBLE_DRIVER;
+   gsl_verbose("[turnip-gsl] ensure_loaded ok\n");
 
    uint8_t devinfo_ext[256] = { 0 };
+   gsl_verbose("[turnip-gsl] getinfo_ext...\n");
    if (g_gsl.device_getinfo_ext(g_gsl.devhandle, devinfo_ext) != 0) {
       return vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
                        "gsl_device_getinfo_ext failed");
@@ -1849,7 +1869,9 @@ tu_knl_gsl_load(struct tu_instance *instance)
 
    instance->knl = &gsl_knl_funcs;
 
+   gsl_verbose("[turnip-gsl] calling tu_physical_device_init\n");
    VkResult result = tu_physical_device_init(device, instance);
+   gsl_verbose("[turnip-gsl] tu_physical_device_init result=%d\n", (int)result);
    if (result != VK_SUCCESS) {
       vk_free(&instance->vk.alloc, device);
       return result;
