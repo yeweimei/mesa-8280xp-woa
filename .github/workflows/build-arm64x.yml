@@ -91,6 +91,7 @@ jobs:
             -LlvmBin "$env:ProgramFiles\LLVM\bin" `
             -PythonExe $python `
             -ToolsPath $tools `
+            -Cross `
             -Jobs 4
 
       - name: Package ICD manifest

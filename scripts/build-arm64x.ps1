@@ -5,13 +5,21 @@ param(
     [string]$LlvmBin   = "D:\LLVM\bin",
     [string]$PythonExe = "D:\Antigravity\turnip-8cx\venv\Scripts\python.exe",
     [string]$ToolsPath = "D:\Antigravity\turnip-8cx\tools\glslang\bin;D:\Antigravity\turnip-8cx\tools\winflexbison;D:\Antigravity\turnip-8cx\venv\Scripts",
-    [int]$Jobs         = 6
+    [int]$Jobs         = 6,
+    [switch]$Cross
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot   = Split-Path $PSScriptRoot -Parent
-$Arm64Ini   = Join-Path $RepoRoot "build-config\arm64-msvc.ini"
-$Arm64EcIni = Join-Path $RepoRoot "build-config\arm64ec-msvc.ini"
+if ($Cross) {
+    $Arm64Ini   = Join-Path $RepoRoot "build-config\arm64-cross.ini"
+    $Arm64EcIni = Join-Path $RepoRoot "build-config\arm64ec-cross.ini"
+    $IniFlag    = "--cross-file"
+} else {
+    $Arm64Ini   = Join-Path $RepoRoot "build-config\arm64-msvc.ini"
+    $Arm64EcIni = Join-Path $RepoRoot "build-config\arm64ec-msvc.ini"
+    $IniFlag    = "--native-file"
+}
 $Arm64Dir   = Join-Path $BuildRoot "turnip-msvc-arm64"
 $Arm64EcDir = Join-Path $BuildRoot "turnip-msvc-arm64ec"
 $OutDir     = Join-Path $BuildRoot "turnip-arm64x"
@@ -26,13 +34,13 @@ function Run-VsCmd([string]$inner) {
 
 # 1. Configure & build ARM64 (MSVC clang-cl)
 if (-not (Test-Path "$Arm64Dir\build.ninja")) {
-    Run-VsCmd "`"$PythonExe`" -m mesonbuild.mesonmain setup `"$Arm64Dir`" `"$MesaSrc`" --native-file `"$Arm64Ini`" $MesonOpts"
+    Run-VsCmd "`"$PythonExe`" -m mesonbuild.mesonmain setup `"$Arm64Dir`" `"$MesaSrc`" $IniFlag `"$Arm64Ini`" $MesonOpts"
 }
 Run-VsCmd "ninja -C `"$Arm64Dir`" -j $Jobs src/freedreno/vulkan/vulkan_freedreno.dll"
 
 # 2. Configure & build ARM64EC (MSVC clang-cl) + fix Meson /MACHINE:arm -> /MACHINE:arm64ec
 if (-not (Test-Path "$Arm64EcDir\build.ninja")) {
-    Run-VsCmd "`"$PythonExe`" -m mesonbuild.mesonmain setup `"$Arm64EcDir`" `"$MesaSrc`" --native-file `"$Arm64EcIni`" $MesonOpts"
+    Run-VsCmd "`"$PythonExe`" -m mesonbuild.mesonmain setup `"$Arm64EcDir`" `"$MesaSrc`" $IniFlag `"$Arm64EcIni`" $MesonOpts"
 }
 $bn = Join-Path $Arm64EcDir "build.ninja"
 $txt = [System.IO.File]::ReadAllText($bn)
