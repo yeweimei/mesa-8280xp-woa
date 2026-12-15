@@ -28,6 +28,23 @@ jobs:
 
           choco install winflexbison3 -y --no-progress
 
+          # glslangValidator is required by Mesa's freedreno Vulkan build (BVH)
+          $deps = 'C:\deps'
+          New-Item -ItemType Directory -Force -Path $deps | Out-Null
+          $glslangZip = Join-Path $env:RUNNER_TEMP 'glslang.zip'
+          curl.exe -fsSL -o $glslangZip 'https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-windows-x86_64-release.zip'
+          Expand-Archive -Path $glslangZip -DestinationPath (Join-Path $deps 'glslang') -Force
+
+          # DirectX-Headers (Mesa WSI win32 uses <directx/d3d12.h>)
+          $dxSrc = Join-Path $deps 'DirectX-Headers-src'
+          if (-not (Test-Path $dxSrc)) {
+            git clone --depth 1 --branch v1.621.0 https://github.com/microsoft/DirectX-Headers.git $dxSrc
+          }
+          cmake -S $dxSrc -B (Join-Path $dxSrc 'build') -DCMAKE_INSTALL_PREFIX (Join-Path $deps 'dxheaders') -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers configure failed" }
+          cmake --install (Join-Path $dxSrc 'build')
+          if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers install failed" }
+
           # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x)
           $clang = "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
           $needLlvm = $true
@@ -83,7 +100,10 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $vsDevCmd = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
           $python = (Get-Command python).Source
-          $tools = 'C:\ProgramData\chocolatey\bin'
+          $glslangDir = Split-Path (Get-ChildItem -Path 'C:\deps\glslang' -Recurse -Filter 'glslangValidator.exe' | Select-Object -First 1).FullName
+          $tools = "C:\ProgramData\chocolatey\bin;$glslangDir"
+          $env:CMAKE_PREFIX_PATH = 'C:\deps\dxheaders'
+          Write-Host "ToolsPath: $tools"
           & .\scripts\build-arm64x.ps1 `
             -MesaSrc (Join-Path $env:GITHUB_WORKSPACE 'mesa-26.3.1') `
             -BuildRoot (Join-Path $env:GITHUB_WORKSPACE 'build') `
