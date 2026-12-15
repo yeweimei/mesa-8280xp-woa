@@ -1725,13 +1725,24 @@ static const VkQueueFamilyProperties tu_sparse_queue_family_properties = {
    .minImageTransferGranularity = { 1, 1, 1 },
 };
 
+static void
+tu_pdev_dbg(const char *m)
+{
+   if (getenv("TU_GSL_VERBOSE")) {
+      fprintf(stderr, "[tu-pdev] %s\n", m);
+      fflush(stderr);
+   }
+}
+
 VkResult
 tu_physical_device_init(struct tu_physical_device *device,
                         struct tu_instance *instance)
 {
    VkResult result = VK_SUCCESS;
+   tu_pdev_dbg("enter");
 
    const char *fd_name = fd_dev_name(&device->dev_id);
+   tu_pdev_dbg("fd_dev_name done");
    if (!fd_name) {
       return vk_startup_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
                                "device (chip_id = %" PRIX64
@@ -1740,6 +1751,7 @@ tu_physical_device_init(struct tu_physical_device *device,
    }
 
    const struct fd_dev_info info = fd_dev_info(&device->dev_id);
+   tu_pdev_dbg("fd_dev_info done");
    assert(info.chip);
 
    /* Print a suffix if raytracing is disabled by the SW fuse, in an attempt
@@ -1765,6 +1777,7 @@ tu_physical_device_init(struct tu_physical_device *device,
                                "device name alloc fail");
    }
 
+   tu_pdev_dbg("name allocated, entering switch");
    switch (fd_dev_gen(&device->dev_id)) {
    case 6:
    case 7:
@@ -1813,6 +1826,7 @@ tu_physical_device_init(struct tu_physical_device *device,
             device->dev_info.fibers_per_sp = 128 * 4 * 16;
       }
       device->info = &device->dev_info;
+      tu_pdev_dbg("gpu-specific overrides done");
 
       device->usable_gmem_size_gmem =
          fd6_calc_gmem_cache_offsets(&info, device->gmem_size,
@@ -1825,6 +1839,7 @@ tu_physical_device_init(struct tu_physical_device *device,
          device->usable_sets = device->info->props.max_sets;
          device->reserved_set_idx = -1;
       }
+      tu_pdev_dbg("gmem cache offsets done");
       break;
    }
    default:
@@ -1834,6 +1849,7 @@ tu_physical_device_init(struct tu_physical_device *device,
    }
 
    tu_physical_device_compiler_options_init(device, instance);
+   tu_pdev_dbg("compiler options done");
 
    if (tu_device_get_cache_uuid(device, device->cache_uuid)) {
       result = vk_startup_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
@@ -1841,6 +1857,7 @@ tu_physical_device_init(struct tu_physical_device *device,
       goto fail_free_name;
    }
 
+   tu_pdev_dbg("cache uuid done");
    device->expose_double_threadsize =
       info.props.supports_double_threadsize &&
       !instance->drirc.misc.restrict_subgroup_size_64 &&
@@ -1915,6 +1932,7 @@ tu_physical_device_init(struct tu_physical_device *device,
    fd_get_driver_uuid(device->driver_uuid);
    fd_get_device_uuid(device->device_uuid, &device->dev_id);
 
+   tu_pdev_dbg("before dispatch table");
    struct vk_physical_device_dispatch_table dispatch_table;
    vk_physical_device_dispatch_table_from_entrypoints(
       &dispatch_table, &tu_physical_device_entrypoints, true);
@@ -1960,6 +1978,7 @@ tu_physical_device_init(struct tu_physical_device *device,
       }
    }
 
+   tu_pdev_dbg("before wsi init");
 #ifdef TU_USE_WSI_PLATFORM
    result = tu_wsi_init(device);
    if (result != VK_SUCCESS) {
@@ -1974,7 +1993,9 @@ tu_physical_device_init(struct tu_physical_device *device,
     */
    char buf[VK_UUID_SIZE * 2 + 1];
    mesa_bytes_to_hex(buf, device->cache_uuid, VK_UUID_SIZE);
+   tu_pdev_dbg("wsi init done, creating disk cache");
    device->vk.disk_cache = disk_cache_create(device->name, buf, 0);
+   tu_pdev_dbg("disk cache done");
 
    device->vk.pipeline_cache_import_ops = cache_import_ops;
 
