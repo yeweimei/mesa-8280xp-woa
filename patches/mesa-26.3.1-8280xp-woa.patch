@@ -3103,6 +3103,24 @@ diff --git a/src/freedreno/vulkan/tu_knl.cc b/src/freedreno/vulkan/tu_knl.cc
 -}
 +#endif /* !_WIN32 */
 +}
+diff --git a/src/freedreno/vulkan/tu_knl.h b/src/freedreno/vulkan/tu_knl.h
+--- a/src/freedreno/vulkan/tu_knl.h
++++ b/src/freedreno/vulkan/tu_knl.h
+@@ -57,6 +57,14 @@
+     * export file descriptor.
+     */
+    int shared_fd;
++#endif
++
++#ifdef TU_HAS_GSL
++   /* Opaque libgsluser.dll allocation bookkeeping (see tu_knl_gsl.cc) */
++   void *gsl_memdesc;
++   void *gsl_priv;
++   void *gsl_handle_ptr;
++   uint32_t gsl_handle;
+ #endif
+ 
+    bool implicit_sync : 1;
 diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
 index 1ae27c2..30e54e9 100644
 --- a/src/freedreno/vulkan/tu_lrz.cc
