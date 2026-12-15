@@ -34,6 +34,12 @@ jobs:
           $glslangZip = Join-Path $env:RUNNER_TEMP 'glslang.zip'
           curl.exe -fsSL -o $glslangZip 'https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-windows-x86_64-release.zip'
           Expand-Archive -Path $glslangZip -DestinationPath (Join-Path $deps 'glslang') -Force
+          # glslang 16.7 ships only glslang.exe; Mesa looks for glslangValidator.exe
+          $glslangExe = Get-ChildItem -Path (Join-Path $deps 'glslang') -Recurse -Filter 'glslang.exe' | Select-Object -First 1
+          if ($glslangExe) {
+            $validator = Join-Path $glslangExe.DirectoryName 'glslangValidator.exe'
+            if (-not (Test-Path $validator)) { Copy-Item $glslangExe.FullName $validator }
+          }
 
           # DirectX-Headers (Mesa WSI win32 uses <directx/d3d12.h>)
           $dxSrc = Join-Path $deps 'DirectX-Headers-src'
