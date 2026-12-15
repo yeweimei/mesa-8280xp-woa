@@ -55,20 +55,28 @@ jobs:
           cmake --install $dxBuild --config Release
           if ($LASTEXITCODE -ne 0) { throw "DirectX-Headers install failed" }
 
-          # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x)
-          $clang = "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
+          # Need a recent LLVM (clang-cl + lld-link with /machine:arm64x);
+          # runner's MSVC STL requires clang 22+.
+          $llvmBin = "$env:ProgramFiles\LLVM\bin"
+          $clang = Join-Path $llvmBin 'clang-cl.exe'
           $needLlvm = $true
           if (Test-Path $clang) {
             $ver = (& $clang --version | Select-Object -First 1)
-            if ($ver -match 'clang version (\d+)' -and [int]$Matches[1] -ge 21) { $needLlvm = $false }
+            if ($ver -match 'clang version (\d+)' -and [int]$Matches[1] -ge 22) { $needLlvm = $false }
             Write-Host "Existing LLVM: $ver"
           }
           if ($needLlvm) {
-            Write-Host "Installing/upgrading LLVM via choco..."
-            choco install llvm -y --no-progress
+            Write-Host "Downloading LLVM 23.1.7..."
+            $llvmTar = Join-Path $env:RUNNER_TEMP 'llvm.tar.xz'
+            curl.exe -fsSL -o $llvmTar 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz'
+            $llvmRoot = Join-Path $deps 'llvm'
+            New-Item -ItemType Directory -Force -Path $llvmRoot | Out-Null
+            tar.exe -xf $llvmTar -C $llvmRoot --strip-components=1
+            $llvmBin = Join-Path $llvmRoot 'bin'
           }
-          & "$env:ProgramFiles\LLVM\bin\clang-cl.exe" --version | Select-Object -First 2
-          & "$env:ProgramFiles\LLVM\bin\lld-link.exe" --version
+          & (Join-Path $llvmBin 'clang-cl.exe') --version | Select-Object -First 2
+          & (Join-Path $llvmBin 'lld-link.exe') --version
+          "LLVM_BIN=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
           # Ensure VS ARM64 / ARM64EC MSVC libraries are present
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -118,7 +126,7 @@ jobs:
             -MesaSrc (Join-Path $env:GITHUB_WORKSPACE 'mesa-26.3.1') `
             -BuildRoot (Join-Path $env:GITHUB_WORKSPACE 'build') `
             -VsDevCmd $vsDevCmd `
-            -LlvmBin "$env:ProgramFiles\LLVM\bin" `
+            -LlvmBin $env:LLVM_BIN `
             -PythonExe $python `
             -ToolsPath $tools `
             -Cross `
