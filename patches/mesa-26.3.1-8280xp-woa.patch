@@ -1,18 +1,4 @@
-﻿diff --git a/meson.build b/meson.build
---- a/meson.build
-+++ b/meson.build
-@@ -1229,9 +1229,7 @@
-   add_project_link_arguments('-Wl,--gdb-index', language : ['c', 'cpp'])
- endif
- 
--with_shader_cache = get_option('shader-cache') \
--  .require(host_machine.system() != 'windows', error_message : 'Shader Cache does not currently work on Windows') \
--  .allowed()
-+with_shader_cache = get_option('shader-cache').allowed()
- 
- if with_shader_cache
-   pre_args += '-DENABLE_SHADER_CACHE'
-diff --git a/src/compiler/isaspec/isaspec_decode_impl.c b/src/compiler/isaspec/isaspec_decode_impl.c
+﻿diff --git a/src/compiler/isaspec/isaspec_decode_impl.c b/src/compiler/isaspec/isaspec_decode_impl.c
 index 77baf02..8125770 100644
 --- a/src/compiler/isaspec/isaspec_decode_impl.c
 +++ b/src/compiler/isaspec/isaspec_decode_impl.c

@@ -131,6 +131,7 @@ jobs:
             -ToolsPath $tools `
             -Cross `
             -WrapMode default `
+            -ShaderCache disabled `
             -Jobs 4
 
       - name: Package ICD manifest
