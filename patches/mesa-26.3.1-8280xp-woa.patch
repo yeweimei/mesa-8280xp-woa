@@ -1,4 +1,16 @@
-﻿diff --git a/include/drm-uapi/drm.h b/include/drm-uapi/drm.h
+﻿diff --git a/src/util/detect_arch.h b/src/util/detect_arch.h
+--- a/src/util/detect_arch.h
++++ b/src/util/detect_arch.h
+@@ -58,7 +58,7 @@
+ #define DETECT_ARCH_X86 1
+ #endif
+ 
+-#if defined(__x86_64__) /* gcc */ || \
++#if (defined(__x86_64__) && !defined(__arm64ec__) && !defined(_M_ARM64EC)) /* gcc */ || \
+     ((defined(_M_X64) || defined(_M_AMD64)) && !defined(_M_ARM64EC)) /* msvc */ || \
+     defined(__x86_64) /* Sun cc */
+ #define DETECT_ARCH_X86_64 1
+diff --git a/include/drm-uapi/drm.h b/include/drm-uapi/drm.h
 --- a/include/drm-uapi/drm.h
 +++ b/include/drm-uapi/drm.h
 @@ -47,7 +47,7 @@
