@@ -760,6 +760,42 @@ index 14c38d7..4520942 100644
  };
  
  struct tu_vis_stream_patchpoint {
+diff --git a/src/freedreno/vulkan/tu_cs_breadcrumbs.cc b/src/freedreno/vulkan/tu_cs_breadcrumbs.cc
+--- a/src/freedreno/vulkan/tu_cs_breadcrumbs.cc
++++ b/src/freedreno/vulkan/tu_cs_breadcrumbs.cc
+@@ -1,3 +1,26 @@
++#ifdef _WIN32
++
++#include "tu_cs.h"
++#include "tu_device.h"
++
++void
++tu_breadcrumbs_init(struct tu_device *device)
++{
++   device->breadcrumbs_ctx = NULL;
++}
++
++void
++tu_breadcrumbs_finish(struct tu_device *device)
++{
++}
++
++void
++tu_cs_emit_sync_breadcrumb(struct tu_cs *cs, uint8_t opcode, uint16_t cnt)
++{
++}
++
++#else
++
+ /*
+  * Copyright © 2022 Igalia S.L.
+  * SPDX-License-Identifier: MIT
+@@ -219,3 +242,5 @@
+    if (before_packet)
+       cs->breadcrumb_emit_after = cnt;
+ }
++
++#endif /* !_WIN32 */
 diff --git a/src/freedreno/vulkan/tu_common.h b/src/freedreno/vulkan/tu_common.h
 index dfa46d8..7efa6cb 100644
 --- a/src/freedreno/vulkan/tu_common.h
