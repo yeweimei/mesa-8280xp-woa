@@ -63,15 +63,21 @@ fd_perfcntrs(const struct fd_dev_id *id, unsigned *count)
 
 #if DETECT_OS_WINDOWS
 
+struct fd_perfcntr_state {
+   int unused;
+};
+
 struct fd_perfcntr_state *
 fd_perfcntr_state_alloc(const struct fd_dev_id *id, int fd)
 {
-   return NULL;
+   return rzalloc(NULL, struct fd_perfcntr_state);
 }
 
 void
 fd_perfcntr_state_free(struct fd_perfcntr_state *perfcntrs)
 {
+   if (perfcntrs)
+      ralloc_free(perfcntrs);
 }
 
 bool
