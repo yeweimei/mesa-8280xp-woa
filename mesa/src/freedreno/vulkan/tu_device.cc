@@ -1864,6 +1864,7 @@ tu_physical_device_init(struct tu_physical_device *device,
       !debug_get_bool_option("TU_RESTRICT_SUBGROUP_64", false);
 
    device->level1_dcache_size = util_cache_granularity();
+   tu_pdev_dbg("dcache granularity done");
    device->has_cached_non_coherent_memory =
       device->level1_dcache_size > 0 && !DETECT_ARCH_ARM;
    device->preferred_uncached_as_cached_index = -1;
@@ -1874,6 +1875,7 @@ tu_physical_device_init(struct tu_physical_device *device,
       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
+   tu_pdev_dbg("memory types base done");
    if (device->has_cached_coherent_memory) {
       device->memory.types[device->memory.type_count] =
          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
@@ -1929,8 +1931,11 @@ tu_physical_device_init(struct tu_physical_device *device,
          static_cast<enum fdl_macrotile_mode>(info.macrotile_mode);
    }
 
+   tu_pdev_dbg("memory types done");
    fd_get_driver_uuid(device->driver_uuid);
+   tu_pdev_dbg("driver uuid done");
    fd_get_device_uuid(device->device_uuid, &device->dev_id);
+   tu_pdev_dbg("device uuid done");
 
    tu_pdev_dbg("before dispatch table");
    struct vk_physical_device_dispatch_table dispatch_table;

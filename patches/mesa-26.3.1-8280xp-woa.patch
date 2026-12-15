@@ -1055,7 +1055,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
  
     if (tu_device_get_cache_uuid(device, device->cache_uuid)) {
        result = vk_startup_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
-@@ -1773,7 +1857,11 @@
+@@ -1773,9 +1857,14 @@
        goto fail_free_name;
     }
  
@@ -1067,16 +1067,34 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
 +      !debug_get_bool_option("TU_RESTRICT_SUBGROUP_64", false);
  
     device->level1_dcache_size = util_cache_granularity();
++   tu_pdev_dbg("dcache granularity done");
     device->has_cached_non_coherent_memory =
-@@ -1844,6 +1932,7 @@
-    fd_get_driver_uuid(device->driver_uuid);
-    fd_get_device_uuid(device->device_uuid, &device->dev_id);
+       device->level1_dcache_size > 0 && !DETECT_ARCH_ARM;
+    device->preferred_uncached_as_cached_index = -1;
+@@ -1786,6 +1875,7 @@
+       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
  
++   tu_pdev_dbg("memory types base done");
+    if (device->has_cached_coherent_memory) {
+       device->memory.types[device->memory.type_count] =
+          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+@@ -1841,9 +1931,13 @@
+          static_cast<enum fdl_macrotile_mode>(info.macrotile_mode);
+    }
+ 
++   tu_pdev_dbg("memory types done");
+    fd_get_driver_uuid(device->driver_uuid);
++   tu_pdev_dbg("driver uuid done");
+    fd_get_device_uuid(device->device_uuid, &device->dev_id);
+-
++   tu_pdev_dbg("device uuid done");
++
 +   tu_pdev_dbg("before dispatch table");
     struct vk_physical_device_dispatch_table dispatch_table;
     vk_physical_device_dispatch_table_from_entrypoints(
        &dispatch_table, &tu_physical_device_entrypoints, true);
-@@ -1889,6 +1978,7 @@
+@@ -1889,6 +1983,7 @@
        }
     }
  
@@ -1084,7 +1102,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
  #ifdef TU_USE_WSI_PLATFORM
     result = tu_wsi_init(device);
     if (result != VK_SUCCESS) {
-@@ -1903,7 +1993,9 @@
+@@ -1903,7 +1998,9 @@
      */
     char buf[VK_UUID_SIZE * 2 + 1];
     mesa_bytes_to_hex(buf, device->cache_uuid, VK_UUID_SIZE);
@@ -1094,7 +1112,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
  
     device->vk.pipeline_cache_import_ops = cache_import_ops;
  
-@@ -1924,7 +2016,8 @@
+@@ -1924,7 +2021,8 @@
     tu_wsi_finish(device);
  #endif
  
@@ -1104,7 +1122,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
     if (device->master_fd != -1)
        close(device->master_fd);
  
-@@ -3049,7 +3142,7 @@
+@@ -3049,7 +3147,7 @@
      * is set, we pre-allocate a large VSC space so that performance testing can
      * get real data for GMEM without having to loop frames too many times.
      */
@@ -1113,7 +1131,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
        device->vsc_draw_strm_pitch = 0x4000  + VSC_PAD;
        device->vsc_prim_strm_pitch = 0x80000 + VSC_PAD;
     } else {
-@@ -3074,12 +3167,12 @@
+@@ -3074,12 +3172,12 @@
     }
  
     tu_bo_suballocator_init(&device->event_suballoc, device,
@@ -1128,7 +1146,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
        static_cast<enum tu_bo_alloc_flags>(TU_BO_ALLOC_INTERNAL_RESOURCE |
                                            TU_BO_ALLOC_ALLOW_DUMP),
        "vis_stream_suballoc");
-@@ -3221,6 +3314,7 @@
+@@ -3221,6 +3319,7 @@
                                   "pthread condattr init");
        goto fail_timeline_cond;
     }
@@ -1136,7 +1154,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
     if (pthread_condattr_setclock(&condattr, CLOCK_MONOTONIC) != 0) {
        pthread_condattr_destroy(&condattr);
        result = vk_startup_errorf(physical_device->instance,
-@@ -3228,6 +3322,7 @@
+@@ -3228,6 +3327,7 @@
                                   "pthread condattr clock setup");
        goto fail_timeline_cond;
     }
@@ -1144,7 +1162,7 @@ diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.
     if (pthread_cond_init(&device->timeline_cond, &condattr) != 0) {
        pthread_condattr_destroy(&condattr);
        result = vk_startup_errorf(physical_device->instance,
-@@ -3989,14 +4084,16 @@
+@@ -3989,14 +4089,16 @@
  {
     VK_FROM_HANDLE(tu_device, device, _device);
  
